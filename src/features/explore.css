@@ -1,0 +1,92 @@
+.scenario-track {
+  height: 13px;
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  margin-block: 8px;
+}
+.scenario-track div {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--brand);
+}
+.scenario-track span {
+  position: absolute;
+  top: -5px;
+  width: 3px;
+  bottom: -5px;
+  background: var(--ink);
+}
+.graph-viewport {
+  overflow: auto;
+  max-height: 455px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
+  cursor: grab;
+}
+.graph-viewport:active {
+  cursor: grabbing;
+}
+.graph-stage {
+  position: absolute;
+  inset: 0;
+  transform-origin: top left;
+}
+.graph-edges {
+  position: absolute;
+  inset: 0;
+  max-width: none;
+}
+.graph-edge {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+.graph-edge-active {
+  stroke: var(--brand);
+  stroke-width: 2.6;
+}
+.graph-label {
+  position: absolute;
+  top: 12px;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  font-weight: 850;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.graph-node {
+  position: absolute;
+  font-size: 0.79rem;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--surface);
+  line-height: 1.15;
+  padding: 5px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.node-interest,
+.node-project {
+  background: var(--peach);
+}
+.node-career,
+.node-milestone {
+  background: var(--blue);
+}
+.node-evidence,
+.node-opportunity {
+  background: var(--sage);
+}
+.graph-node-related {
+  border: 2px dashed var(--brand);
+}
+.graph-node[aria-pressed="true"] {
+  color: var(--on-brand);
+  border-color: var(--brand);
+  background: var(--brand);
+  font-weight: 750;
+}
