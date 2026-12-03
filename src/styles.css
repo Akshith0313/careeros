@@ -24,6 +24,8 @@
   --space: 1rem;
   --shadow: 0 10px 30px #171a2610;
   --motion: 140ms ease;
+  --motion-medium: 210ms cubic-bezier(.2,.7,.2,1);
+  --motion-long: 360ms cubic-bezier(.2,.7,.2,1);
   font-family: var(--font);
   font-size: 100%;
   color: var(--ink);

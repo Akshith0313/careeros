@@ -1,6 +1,6 @@
 import { useRef, useState, type PointerEvent } from "react";
 import { ArrowUpRight, Clock, GitBranch, Minus, Plus } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useStudent } from "../app/store";
 import { Chip, Empty, Modal, Notice, PageTitle } from "../app/ui";
 import {
@@ -20,16 +20,21 @@ export function Future() {
   const [left, setLeft] = useState<CareerId>("ai");
   const [right, setRight] = useState<CareerId>("web");
   const [hours, setHours] = useState(state.profile.hours);
-  const [week, setWeek] = useState(4);
+  const [requestedWeek, setWeek] = useState(4);
+  const [commitment, setCommitment] = useState(0);
+  const [priority, setPriority] = useState<SkillId | "">("");
   const [capabilities, setCapabilities] = useState<SkillId[]>([]);
   const [adopt, setAdopt] = useState<CareerId | null>(null);
   const [message, setMessage] = useState("");
-  const first = simulate(state, left, hours, capabilities, week);
-  const second = simulate(state, right, hours, capabilities, week);
+  const reserved = Math.min(commitment, hours - 1);
+  const studyHours = hours - reserved;
+  const first = simulate(state, left, studyHours, capabilities, requestedWeek);
+  const second = simulate(state, right, studyHours, capabilities, requestedWeek);
   const shared = first.milestones.filter((item) =>
     second.milestones.some((other) => other.id === item.id),
   );
-  const horizon = Math.max(first.weeks, second.weeks, 12);
+  const horizon = Math.min(52, Math.max(first.weeks, second.weeks, 12));
+  const week = Math.min(requestedWeek, horizon);
   return (
     <div className="stack">
       <PageTitle
@@ -37,7 +42,7 @@ export function Future() {
         title="What could your future look like?"
         description="Compare two directions and see what fits the time you have. Estimates use the remaining study hours and the skills already supported in your workspace."
       />
-      <section className="panel stack">
+      <section className="simulation-controls stack">
         <div className="columns">
           <label className="field">
             First career
@@ -99,6 +104,14 @@ export function Future() {
           </label>
         </div>
         <details>
+          <summary>Adjust project time and learning priorities</summary>
+          <div className="columns simulation-options">
+            <label className="field">Weekly project time<select value={commitment} onChange={(event) => setCommitment(Number(event.target.value))}><option value={0}>No time reserved</option><option value={2}>Reserve 2 hours</option><option value={4}>Reserve 4 hours</option><option value={6}>Reserve 6 hours</option></select></label>
+            <label className="field">Skill to track<select value={priority} onChange={(event) => setPriority(event.target.value as SkillId | "")}><option value="">Choose a skill to highlight</option>{[...new Set([...first.career.skills,...second.career.skills])].map((id) => <option key={id} value={id}>{skills[id].name}</option>)}</select></label>
+          </div>
+          <p>{studyHours} study hours and {reserved} project hours per week in this estimate.</p>
+        </details>
+        <details>
           <summary>Try adding skills to the simulation</summary>
           <div className="choice-set">
             {skillIds.map((id) => (
@@ -120,11 +133,13 @@ export function Future() {
           <p>These assumptions only affect the comparison.</p>
         </details>
       </section>
-      <div className="columns">
+      <div className="columns simulation-lanes">
         <Scenario
           scenario={first}
           week={week}
           horizon={horizon}
+          priority={priority}
+          scrub={setWeek}
           tone="blue"
           choose={setAdopt}
         />
@@ -132,6 +147,8 @@ export function Future() {
           scenario={second}
           week={week}
           horizon={horizon}
+          priority={priority}
+          scrub={setWeek}
           tone="peach"
           choose={setAdopt}
         />
@@ -143,6 +160,7 @@ export function Future() {
             ? shared.map(({ id }) => skills[id].name).join(", ")
             : "There are no shared milestones left in these scenarios."}
         </p>
+        <p>{first.workload === second.workload ? "Both paths have the same remaining study time under these assumptions." : (first.workload > second.workload ? first.career.name : second.career.name) + " has " + Math.abs(first.workload - second.workload) + " more study hours remaining under these assumptions."}</p>
         <Chip>Learning estimates · weeks and hours</Chip>
       </section>
       {message && <Notice>{message}</Notice>}
@@ -150,14 +168,14 @@ export function Future() {
         <Modal title="Adopt this plan?" close={() => setAdopt(null)}>
           <div className="stack">
             <p>
-              Set {careers[adopt].name} as your direction with {hours} study
+              Set {careers[adopt].name} as your direction with {studyHours} study
               hours per week. Skills you already developed stay in your profile.
             </p>
             <button
               className="button button-primary"
               onClick={() => {
                 setMessage(
-                  dispatch({ type: "career", career: adopt, hours }).message,
+                  dispatch({ type: "career", career: adopt, hours:studyHours }).message,
                 );
                 setAdopt(null);
               }}
@@ -179,16 +197,20 @@ function Scenario({
   week,
   horizon,
   tone,
+  priority,
+  scrub,
   choose,
 }: {
   scenario: FutureScenario;
   week: number;
   horizon: number;
   tone: "blue" | "peach";
+  priority: SkillId | "";
+  scrub:(week:number)=>void;
   choose: (id: CareerId) => void;
 }) {
   return (
-    <article className={"panel stack panel-" + tone}>
+    <article className={"scenario-lane stack scenario-" + tone}>
       <div className="inline">
         <GitBranch size={19} aria-hidden="true" />
         <Chip tone={tone}>{scenario.career.field}</Chip>
@@ -201,17 +223,18 @@ function Scenario({
         </Chip>
         <Chip>{scenario.weeks} estimated weeks</Chip>
       </div>
-      <div className="scenario-track" aria-hidden="true">
-        <div style={{ width: (scenario.weeks / horizon) * 100 + "%" }} />
-        <span style={{ left: Math.min(week / horizon, 1) * 100 + "%" }} />
+      <div className="scenario-track">
+        <div aria-hidden="true" style={{ transform:"scaleX(" + Math.min(scenario.weeks / horizon,1) + ")" }} />
+        <span aria-hidden="true" style={{ left:Math.min(week / horizon,1)*100 + "%" }} />
       </div>
+      <div className="timeline-jumps" role="group" aria-label={scenario.career.name + " timeline stops"}>{[...new Set(scenario.milestones.map(({week}) => week))].filter((stop) => stop <= horizon).map((stop) => <button type="button" key={stop} aria-pressed={stop === week} onClick={() => scrub(stop)}>Week {stop}</button>)}</div>
       <p>
         By week {week}, you could reach {scenario.reached} of{" "}
         {scenario.milestones.length} remaining milestones.
       </p>
       <ol className="record-list">
         {scenario.milestones.map((item) => (
-          <li className="summary-row" key={item.id}>
+          <li className={"summary-row" + (item.id === priority ? " priority-step" : "")} key={item.id}>
             <span>{skills[item.id].name}</span>
             <Chip tone={item.week <= week ? "sage" : "neutral"}>
               Week {item.week}
@@ -239,7 +262,10 @@ const rowStep = 60;
 
 export function Twin() {
   const [state] = useStudent();
+  const [params] = useSearchParams();
+  const routeSkill = params.get("skill");
   const [selected, setSelected] = useState("");
+  const [focused, setFocused] = useState(false);
   const [filter, setFilter] = useState("");
   const [query, setQuery] = useState("");
   const [zoom, setZoom] = useState(0.85);
@@ -251,18 +277,19 @@ export function Twin() {
     top: number;
   } | null>(null);
   const { nodes, links } = careerGraph(state);
-  const visible = nodes.filter(
+  const filtered = nodes.filter(
     (node) =>
       (!filter || node.kind === filter) &&
       node.title.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const detail =
-    visible.find((node) => node.id === selected) ??
-    visible.find((node) => node.kind === "Skill") ??
-    visible[0];
+    filtered.find((node) => node.id === (selected || (routeSkill ? "skill-" + routeSkill : ""))) ??
+    filtered.find((node) => node.kind === "Skill") ??
+    filtered[0];
   const related = links.flatMap(([from, to]) =>
     from === detail?.id ? [to] : to === detail?.id ? [from] : [],
   );
+  const visible = focused && detail ? filtered.filter((node) => node.id === detail.id || related.includes(node.id)) : filtered;
   const kinds = nodeKinds.filter((kind) =>
     visible.some((node) => node.kind === kind),
   );
@@ -313,7 +340,7 @@ export function Twin() {
         title="See how everything you've learned connects."
         description="Follow the links between your interests, learning, projects, evidence and saved opportunities."
       />
-      <section className="panel stack">
+      <section className="panel stack twin-canvas">
         <div className="inline spread">
           <h2>Your skills, connected</h2>
           <div className="inline">
@@ -495,7 +522,7 @@ export function Twin() {
       {detail && (
         <section className="panel panel-blue stack" aria-live="polite">
           <Chip tone="blue">{detail.kind}</Chip>
-          <h2>{detail.title}</h2>
+          <div className="inline spread"><h2>{detail.title}</h2><button className="button button-secondary" aria-pressed={focused} onClick={() => setFocused(!focused)}>Focus connections</button></div>
           <p>{detail.description}</p>
           {related.length > 0 && (
             <p>
@@ -536,6 +563,12 @@ export function Twin() {
 }
 export function Replay() {
   const [state] = useStudent();
+  const [kind,setKind] = useState("");
+  const [date,setDate] = useState("");
+  const [selection,setSelection] = useState("");
+  const kinds = [...new Set(state.events.map((event) => event.title))];
+  const events = state.events.filter((event) => (!kind || event.title === kind) && (!date || event.at.slice(0,10) >= date));
+  const detail = events.find((event) => event.id === selection);
   return (
     <div className="stack">
       <PageTitle
@@ -550,8 +583,11 @@ export function Replay() {
           </p>
         </Empty>
       )}
-      <ol className="milestone-list">
-        {state.events.map((event) => (
+      {!!state.events.length && <div className="panel columns"><label className="field">Event type<select value={kind} onChange={(event) => setKind(event.target.value)}><option value="">All events</option>{kinds.map((name) => <option key={name}>{name}</option>)}</select></label><label className="field">On or after (UTC)<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label></div>}
+      {state.events.length > 0 && !events.length && <Empty>No events match these filters.</Empty>}
+      {detail && <section className="roadmap-inspector" aria-live="polite"><div><Chip tone="blue">Selected event</Chip><h3>{detail.title}</h3><p>{detail.detail || "Recorded in your workspace."}</p></div><time dateTime={detail.at}>{new Date(detail.at).toLocaleString()}</time></section>}
+      <ol className="milestone-list replay-timeline">
+        {events.map((event) => (
           <li key={event.id}>
             <article className="panel stack stack-sm">
               <time className="eyebrow" dateTime={event.at}>
@@ -561,6 +597,7 @@ export function Replay() {
                 }).format(new Date(event.at))}
               </time>
               <h2>{event.title}</h2>
+              <button className="button button-secondary button-small" aria-pressed={detail?.id === event.id} onClick={() => setSelection(event.id)}>Inspect event</button>
               {event.detail && <p>{event.detail}</p>}
             </article>
           </li>

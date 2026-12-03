@@ -21,6 +21,7 @@ import {
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useStudent } from "./store";
 import { Brand, Chip, Modal } from "./ui";
+import { CommandPalette } from "./CommandPalette";
 import { AgentContent } from "../features/Agent";
 import "./workspace.css";
 
@@ -72,7 +73,6 @@ export default function Shell() {
   const [mobile, setMobile] = useState(false);
   const [search, setSearch] = useState(false);
   const [agent, setAgent] = useState(false);
-  const [query, setQuery] = useState("");
   const location = useLocation();
   const main = useRef<HTMLElement>(null);
   const label =
@@ -95,9 +95,6 @@ export default function Shell() {
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
-  const results = searchable.filter((item) =>
-    item.label.toLowerCase().includes(query.trim().toLowerCase()),
-  );
   return (
     <div
       className={"workspace" + (collapsed ? " workspace-collapsed" : "")}
@@ -187,7 +184,6 @@ export default function Shell() {
             className="button button-secondary button-small search-trigger"
             aria-keyshortcuts="Control+K Meta+K"
             onClick={() => {
-              setQuery("");
               setSearch(true);
             }}
           >
@@ -238,37 +234,10 @@ export default function Shell() {
       >
         <Sparkles size={17} aria-hidden="true" /> Ask NEXT
       </button>
-      {search && (
-        <Modal title="Search workspace" close={() => setSearch(false)}>
-          <label className="field">
-            Search modules
-            <input
-              autoFocus
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Try roadmap or projects"
-            />
-          </label>
-          <ul className="search-results">
-            {results.map((item) => (
-              <li key={item.path}>
-                <Link
-                  to={workspacePath(item.path)}
-                  onClick={() => setSearch(false)}
-                >
-                  {item.label}
-                  <ChevronRight size={16} aria-hidden="true" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {!results.length && <p>No modules match that search.</p>}
-        </Modal>
-      )}
+      {search && <CommandPalette modules={searchable} close={() => setSearch(false)} ask={() => {setSearch(false);setAgent(true);}} />}
       {agent && (
-        <Modal title="Ask NEXT" close={() => setAgent(false)} wide>
-          <AgentContent compact openPage={() => setAgent(false)} />
+        <Modal title="Ask NEXT" close={() => setAgent(false)} variant="drawer">
+          <AgentContent compact context={location.pathname} openPage={() => setAgent(false)} />
         </Modal>
       )}
     </div>

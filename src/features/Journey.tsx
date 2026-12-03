@@ -17,6 +17,8 @@ import {
   careers,
   careerIds,
   lessons,
+  interests,
+  interestLabels,
   opportunities,
   skills,
   type CareerId,
@@ -33,6 +35,7 @@ import {
 } from "../domain/engine";
 import { careerId } from "../domain/model";
 import { CareerResearch } from "./ServicePanels";
+import { RoadmapMap } from "./RoadmapMap";
 import { useSemantic } from "../services/semantic";
 
 const stepPaths = [
@@ -201,6 +204,8 @@ export function Discover() {
     ? parsed.data
     : (state.profile.career ?? "ai");
   const [second, setSecond] = useState<CareerId | "">("");
+  const [interest, setInterest] = useState<(typeof interests)[number] | "">("");
+  const matchingCareers = careerIds.filter((id) => !interest || careers[id].interests.includes(interest));
   const [message, setMessage] = useState("");
   const semantic = useSemantic();
   const [ranked, setRanked] = useState<CareerId[]>([]);
@@ -244,8 +249,12 @@ export function Discover() {
         title="Find a direction worth exploring."
         description="See what people actually do in each career, then compare the skills and projects you could start with."
       />
+      <section className="career-browser">
+        <label className="field">Filter by interest<select value={interest} onChange={(event) => setInterest(event.target.value as typeof interest)}><option value="">All interests</option>{interests.map((id) => <option key={id} value={id}>{interestLabels[id]}</option>)}</select></label>
+        <div className="career-rail" role="group" aria-label="Career directions">{matchingCareers.map((id) => <button key={id} aria-pressed={selected === id} onClick={() => setParams({career:id})}>{careers[id].name}</button>)}</div>
+      </section>
       <div className="columns columns-wide">
-        <div className="panel stack">
+        <div className="panel stack career-inspector">
           <label className="field">
             Career to explore
             <select
@@ -259,7 +268,7 @@ export function Discover() {
               ))}
             </select>
           </label>
-          <CareerDetails career={selected} />
+          <CareerDetails key={selected} career={selected} />
           <div className="inline">
             <button
               className="button button-primary"
@@ -299,7 +308,7 @@ export function Discover() {
                   className="button button-secondary"
                   onClick={() => setParams({ career: item.career.id })}
                 >
-                  {item.career.name}
+                  <span>{item.career.name}{item.interests.length > 0 && <small className="career-match">Matches {item.interests.join(", ")}</small>}</span>
                 </button>
               ))}
             <button
@@ -341,7 +350,8 @@ export function Discover() {
       {second && second !== selected && (
         <section className="panel stack">
           <h2>Career comparison</h2>
-          <div className="columns">
+          <p><strong>Shared skills</strong> {careers[selected].skills.filter((id) => careers[second].skills.includes(id)).map((id) => skills[id].name).join(", ") || "These paths start with different skills."}</p>
+          <div className="columns comparison-enter" key={selected + second}>
             <CareerDetails career={selected} />
             <CareerDetails career={second} />
           </div>
@@ -397,6 +407,7 @@ function CareerDetails({ career }: { career: CareerId }) {
 export function Roadmap() {
   const [state, dispatch] = useStudent();
   const [view, setView] = useState("Learning journey");
+  const [params, setParams] = useSearchParams();
   const [message, setMessage] = useState("");
   const steps = roadmap(state);
   const weeks = [
@@ -465,8 +476,9 @@ export function Roadmap() {
           </Link>
         </Empty>
       )}
+      {view === "Learning journey" && <RoadmapMap steps={steps} selected={params.get("skill")} select={(id) => setParams({skill:id},{replace:true})} projects={state.projects} />}
       {view === "Learning journey" && (
-        <ol className="milestone-list">
+        <ol className="milestone-list" aria-label="Milestone list">
           {steps.map((step) => (
             <li key={step.id}>
               <Milestone step={step} />
@@ -643,11 +655,15 @@ function LessonPanel({ lesson }: { lesson: Lesson }) {
   const [state, dispatch] = useStudent();
   const [answer, setAnswer] = useState<number | null>(null);
   const [feedback, setFeedback] = useState("");
+  const [revealed, setRevealed] = useState(false);
+  const [passed, setPassed] = useState(false);
+  const nextLesson = nextMove(state);
   const locked = skills[lesson.id].needs.filter((id) => !ready(state, id));
   function check(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (answer === null) return;
     const result = dispatch({ type: "complete", skill: lesson.id, answer });
+    setPassed(result.ok);
     setFeedback(
       (result.ok ? "Correct. " : "Try again. ") +
         lesson.feedback +
@@ -668,10 +684,11 @@ function LessonPanel({ lesson }: { lesson: Lesson }) {
         <h3>Try it yourself</h3>
         <p>{lesson.practice}</p>
       </div>
-      <details>
-        <summary>Flashcard · {lesson.flash[0]}</summary>
-        <p>{lesson.flash[1]}</p>
-      </details>
+      <div className="lesson-flashcard">
+        <div><span className="eyebrow">Flashcard</span><h3>{lesson.flash[0]}</h3></div>
+        <button type="button" className="button button-secondary" onClick={() => setRevealed(!revealed)} aria-expanded={revealed}>{revealed ? "Hide flashcard answer" : "Reveal flashcard answer"}</button>
+        {revealed && <p className="flashcard-answer">{lesson.flash[1]}</p>}
+      </div>
       {locked.length ? (
         <Notice>
           Complete {locked.map((id) => skills[id].name).join(", ")} before
@@ -713,7 +730,8 @@ function LessonPanel({ lesson }: { lesson: Lesson }) {
           </button>
         </form>
       )}
-      {feedback && <Notice>{feedback}</Notice>}
+      {feedback && <div className={passed ? "lesson-confirmation" : undefined}><Notice>{feedback}</Notice></div>}
+      {passed && nextLesson.skill !== lesson.id && <Link className="text-link" to={"/workspace/" + nextLesson.href}>Next recommended step · {nextLesson.title}</Link>
       <div className="inline">
         <External href={skills[lesson.id].source}>
           Continue with the official tutorial

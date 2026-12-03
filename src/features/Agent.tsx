@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useStudent } from "../app/store";
@@ -8,7 +8,8 @@ import {
   answerQuestion,
   assistantTopics,
 } from "../domain/assistant";
-import { skills } from "../domain/catalog";
+import { opportunities, skills } from "../domain/catalog";
+import { nextMove } from "../domain/engine";
 import { limit, type AgentAction, type Proposal } from "../domain/model";
 import { useSemantic } from "../services/semantic";
 
@@ -29,9 +30,11 @@ type Exchange = {
 export function AgentContent({
   compact = false,
   openPage,
+  context,
 }: {
   compact?: boolean;
   openPage?: () => void;
+  context?: string;
 }) {
   const [state, dispatch] = useStudent();
   const [prompt, setPrompt] = useState("");
@@ -40,16 +43,28 @@ export function AgentContent({
   const [message, setMessage] = useState("");
   const [local, setLocal] = useState(false);
   const semantic = useSemantic();
+  const request = useRef(0);
+  const next = nextMove(state);
+  const project = state.projects.find((item) => item.steps.some((step) => !step.done));
+  const saved = opportunities.find((item) => state.saved.includes(item.id));
+  const contextual = context?.endsWith("/discover") ? "Which career matches my interests?"
+    : context?.endsWith("/build") ? (project ? "What should I build next for " + project.title + "?" : "What project can demonstrate my skills?")
+    : context?.match(/\/(jobs|prepare|opportunities)$/) && saved ? "How can I prepare for " + saved.title + "?"
+    : context?.endsWith("/roadmap") || context?.endsWith("/learn") ? (next.skill ? "What should I learn next about " + skills[next.skill].name + "?" : "What should I complete next?")
+    : undefined;
+  const prompts = contextual ? [contextual, ...suggestions.slice(0,3)] : suggestions;
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const question = prompt.trim();
     if (!question || semantic.loading) return;
+    const turn = ++request.current;
     const ranked = local
       ? await semantic.rank(
           question,
           assistantTopics.map((topic) => ({ ...topic })),
         )
       : null;
+    if (turn !== request.current) return;
     const top = ranked?.[0];
     const meaning = top && top.score >= 0.25 ? top.id : undefined;
     const reply = answerQuestion(state, question, meaning);
@@ -86,7 +101,7 @@ export function AgentContent({
         </p>
       )}
       <div className="choice-set">
-        {suggestions.map((item) => (
+        {prompts.map((item) => (
           <button
             key={item}
             disabled={semantic.loading}
@@ -139,7 +154,7 @@ export function AgentContent({
             <button
               type="button"
               className="button button-secondary"
-              onClick={semantic.cancel}
+              onClick={() => { request.current++; semantic.cancel(); }}
             >
               Cancel matching
             </button>
