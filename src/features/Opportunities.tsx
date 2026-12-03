@@ -21,6 +21,7 @@ import {
 import { limit, stages, type Stage } from "../domain/model";
 import { useSemantic } from "../services/semantic";
 import { LiveContests, LiveJobs } from "./ServicePanels";
+import "./opportunities.css";
 
 const isRole = (item: Opportunity) =>
   item.kind === "Internship" || item.kind === "Job";
@@ -288,7 +289,6 @@ export function Jobs() {
 }
 
 export function Prepare() {
-  const [state, dispatch] = useStudent();
   const [params] = useSearchParams();
   const opportunity = getOpportunity(params.get("role") ?? "");
   const example = opportunity
@@ -307,37 +307,80 @@ export function Prepare() {
     typeof incoming?.jobDescription === "string"
       ? incoming.jobDescription.slice(0, limit.opportunity)
       : "";
-  const [text, setText] = useState(imported);
-  const [result, setResult] = useState<ReturnType<
-    typeof analyzeDescription
-  > | null>(null);
-  const [suggested, setSuggested] = useState<SkillId[]>([]);
-  const [analyzed, setAnalyzed] = useState("");
-  const [message, setMessage] = useState("");
-  const semantic = useSemantic();
-  const fit = result ? alignment(state, result.required) : null;
-  const pending = fit ? [...fit.developing, ...fit.missing] : [];
   const target =
     (opportunity?.title ??
       (typeof incoming?.roleTitle === "string"
         ? incoming.roleTitle.trim().slice(0, limit.title)
         : "")) ||
     "Opportunity preparation";
+  return (
+    <Preparation
+      key={location.key}
+      example={example}
+      initial={imported || (opportunity ? example : "")}
+      imported={Boolean(imported)}
+      target={target}
+    />
+  );
+}
+
+function Preparation({
+  example,
+  initial,
+  imported,
+  target,
+}: {
+  example: string;
+  initial: string;
+  imported: boolean;
+  target: string;
+}) {
+  const [state, dispatch] = useStudent();
+  const [text, setText] = useState(initial);
+  const [result, setResult] = useState<ReturnType<
+    typeof analyzeDescription
+  > | null>(null);
+  const [suggested, setSuggested] = useState<SkillId[]>([]);
+  const [gap, setGap] = useState<SkillId | null>(null);
+  const [showSemantic, setShowSemantic] = useState(false);
+  const [message, setMessage] = useState("");
+  const semantic = useSemantic();
+  const fit = result ? alignment(state, result.required) : null;
+  const pending = fit ? [...fit.developing, ...fit.missing] : [];
+  const gapDetails = gap ? skills[gap] : null;
+  function updateDescription(value: string) {
+    if (text === value) return;
+    if (semantic.loading) semantic.cancel();
+    setText(value);
+    setResult(null);
+    setSuggested([]);
+    setGap(null);
+    setShowSemantic(false);
+    setMessage("");
+  }
   function analyze(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!text.trim()) {
       setMessage("Paste a description or use the sample listing.");
       return;
     }
-    setResult(analyzeDescription(text));
-    setAnalyzed(text);
+    if (semantic.loading) semantic.cancel();
+    const analysis = analyzeDescription(text);
+    setResult(analysis);
     setSuggested([]);
-    setMessage("");
+    setGap(null);
+    setShowSemantic(false);
+    const count = analysis.required.length;
+    setMessage(
+      count
+        ? `Analysis complete. ${count} required ${count === 1 ? "skill" : "skills"} identified.`
+        : "Analysis complete. Review the description for any requirements outside the skill catalog.",
+    );
   }
   async function findSimilar() {
-    const relevant = analyzed.slice(0, 1400);
+    setShowSemantic(true);
     const matches = await semantic.rank(
-      relevant,
+      text.slice(0, 1400),
       skillIds.map((id) => ({
         id,
         text: skills[id].name + ". " + skills[id].description,
@@ -382,7 +425,7 @@ export function Prepare() {
             rows={6}
             maxLength={limit.opportunity}
             value={text}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => updateDescription(event.target.value)}
             placeholder="Paste a job, internship, hackathon, or research description."
           />
         </label>
@@ -393,19 +436,22 @@ export function Prepare() {
           <button
             type="button"
             className="button button-secondary"
-            onClick={() => setText(example)}
+            onClick={() => updateDescription(example)}
           >
             Use sample description
           </button>
         </div>
       </form>
       {result && fit && (
-        <section className="panel stack">
+        <section
+          className="preparation-results stack"
+          aria-label="Analysis results"
+        >
           <div className="inline spread">
             <h2>What the description asks for</h2>
             <Chip>Requirement extraction</Chip>
           </div>
-          <div className="logo-grid">
+          <div className="logo-grid requirement-columns">
             <div className="skill-group">
               <h3>Skills you have</h3>
               <p>
@@ -414,17 +460,43 @@ export function Prepare() {
             </div>
             <div className="skill-group">
               <h3>Skills you're developing</h3>
-              <p>
-                <SkillList ids={fit.developing} />
-              </p>
+              {fit.developing.length === 0 && (
+                <p>
+                  <SkillList ids={fit.developing} />
+                </p>
+              )}
+              <GapChoices ids={fit.developing} selected={gap} select={setGap} />
             </div>
             <div className="skill-group">
               <h3>Skills you need</h3>
-              <p>
-                <SkillList ids={fit.missing} />
-              </p>
+              {fit.missing.length === 0 && (
+                <p>
+                  <SkillList ids={fit.missing} />
+                </p>
+              )}
+              <GapChoices ids={fit.missing} selected={gap} select={setGap} />
             </div>
           </div>
+          {gap && gapDetails && (
+            <div className="gap-inspector stack stack-sm" key={gap}>
+              <h3>{gapDetails.name}</h3>
+              <p>{gapDetails.description}</p>
+              <p>
+                {gapDetails.hours} study hours
+                {gapDetails.needs.length > 0 &&
+                  " · Prerequisites: " +
+                    gapDetails.needs.map((id) => skills[id].name).join(", ")}
+              </p>
+              <div className="inline">
+                <External href={gapDetails.source}>
+                  Open learning resource
+                </External>
+                <Link className="text-link" to={"/workspace/twin?skill=" + gap}>
+                  See how this skill connects
+                </Link>
+              </div>
+            </div>
+          )}
           {!result.required.length && (
             <Notice>
               No required skills from the NEXTWARD catalog were recognized.
@@ -523,7 +595,9 @@ export function Prepare() {
               </button>
             )}
           </div>
-          {semantic.message && <Notice>{semantic.message}</Notice>}
+          {showSemantic && semantic.message && (
+            <Notice>{semantic.message}</Notice>
+          )}
           {suggested.length > 0 && (
             <p>
               Possible related skills to review · <SkillList ids={suggested} />.
@@ -534,5 +608,32 @@ export function Prepare() {
       )}
       {message && <Notice>{message}</Notice>}
     </div>
+  );
+}
+
+function GapChoices({
+  ids,
+  selected,
+  select,
+}: {
+  ids: SkillId[];
+  selected: SkillId | null;
+  select: (id: SkillId) => void;
+}) {
+  if (!ids.length) return null;
+  return (
+    <ul className="gap-choices">
+      {ids.map((id) => (
+        <li key={id}>
+          <button
+            type="button"
+            aria-pressed={id === selected}
+            onClick={() => select(id)}
+          >
+            {skills[id].name}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

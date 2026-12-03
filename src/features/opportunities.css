@@ -1,0 +1,36 @@
+.preparation-results {
+  padding: clamp(14px, 3vw, 25px);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--brand);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.requirement-columns .skill-group:nth-child(1) {
+  background: var(--sage);
+  border-left-color: var(--green-ink);
+}
+.requirement-columns .skill-group:nth-child(3) {
+  background: var(--peach);
+  border-left-color: var(--peach-ink);
+}
+.gap-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+.gap-choices button {
+  min-height: 44px;
+}
+.gap-choices button[aria-pressed="true"] {
+  color: var(--on-brand);
+  background: var(--brand);
+  border-color: var(--brand);
+}
+.gap-inspector {
+  padding: 14px;
+  background: var(--blue);
+  border-inline-start: 3px solid var(--brand);
+}

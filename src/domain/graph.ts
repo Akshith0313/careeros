@@ -1,4 +1,10 @@
-import { careers, interestLabels, opportunities, skills } from "./catalog";
+import {
+  careers,
+  interestLabels,
+  opportunities,
+  skills,
+  type SkillId,
+} from "./catalog";
 import { alignment, ready, roadmap, skillStatus } from "./engine";
 import type { StudentState } from "./model";
 
@@ -20,7 +26,7 @@ export type GraphNode = {
 };
 type Edge = [string, string];
 
-export function careerGraph(state: StudentState) {
+export function careerGraph(state: StudentState, inspectedSkill?: SkillId) {
   const nodes: GraphNode[] = [];
   const links: Edge[] = [];
   const plan = roadmap(state);
@@ -38,6 +44,7 @@ export function careerGraph(state: StudentState) {
   ]);
   for (const id of Object.keys(state.progress))
     if (Object.hasOwn(skills, id)) skillSet.add(id as keyof typeof skills);
+  if (inspectedSkill) skillSet.add(inspectedSkill);
   state.profile.interests.forEach((id) => {
     nodes.push({
       id: "interest-" + id,
@@ -94,7 +101,7 @@ export function careerGraph(state: StudentState) {
       title: step.name + " milestone",
       description:
         step.status + " · " + step.hours + " hours. " + step.description,
-      href: "roadmap",
+      href: "roadmap?skill=" + step.id,
     });
     links.push(["skill-" + step.id, "step-" + step.id]);
   });
@@ -104,7 +111,7 @@ export function careerGraph(state: StudentState) {
       kind: "Project",
       title: project.title,
       description: project.description,
-      href: "build",
+      href: "build?project=" + project.id,
     });
     project.skills.forEach((id) =>
       links.push(["skill-" + id, "project-" + project.id]),

@@ -7,10 +7,12 @@ test("mobile navigation and layouts work at 390px and 360px", async ({
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/");
     await expect(
-      page.getByRole("heading", { name: /Just what's next/ }),
+      page.getByRole("heading", { name: /Your future is/i }),
     ).toBeVisible();
     await page.screenshot({
       path: info.outputPath("landing-" + width + ".png"),
+      animations: "disabled",
+      fullPage: true,
     });
     await page.getByRole("button", { name: "Open navigation" }).click();
     await page
@@ -23,6 +25,11 @@ test("mobile navigation and layouts work at 390px and 360px", async ({
     await page
       .getByRole("button", { name: "Open workspace navigation" })
       .click();
+    if (width === 390)
+      await page.screenshot({
+        path: info.outputPath("workspace-mobile-navigation.png"),
+        animations: "disabled",
+      });
     await page
       .getByRole("navigation", { name: "Workspace navigation" })
       .getByRole("link", { name: "Future Lab" })

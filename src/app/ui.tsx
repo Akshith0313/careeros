@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { Link } from "react-router-dom";
 
@@ -87,29 +87,42 @@ export function Modal({
   close,
   wide = false,
   variant,
+  initialFocus,
 }: {
   title: string;
   children: ReactNode;
   close: () => void;
   wide?: boolean;
   variant?: "drawer" | "palette";
+  initialFocus?: RefObject<HTMLElement | null>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
     const previous = document.activeElement;
     dialog?.showModal();
+    initialFocus?.current?.focus({ preventScroll: true });
     return () => {
       dialog?.close();
       if (previous instanceof HTMLElement && previous.isConnected)
         previous.focus({ preventScroll: true });
     };
-  }, []);
+  }, [initialFocus]);
   return (
     <dialog
-      className={"modal" + (wide ? " modal-wide" : "") + (variant ? " modal-" + variant : "")}
+      className={
+        "modal" +
+        (wide ? " modal-wide" : "") +
+        (variant ? " modal-" + variant : "")
+      }
       ref={ref}
       aria-label={title}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          close();
+        }
+      }}
       onCancel={(event) => {
         event.preventDefault();
         close();

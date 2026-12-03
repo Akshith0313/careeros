@@ -3,6 +3,7 @@ import {
   alignment,
   extractSkills,
   getOpportunity,
+  matchCareers,
   nextMove,
   skillStatus,
 } from "./engine";
@@ -21,6 +22,10 @@ export const assistantTopics = [
   {
     id: "compare",
     text: "Compare two careers. I am unsure about AI engineering or web development. Help me pick a direction.",
+  },
+  {
+    id: "interests",
+    text: "Which career matches my interests? Find a career direction based on what I enjoy and my existing skills.",
   },
   {
     id: "build",
@@ -46,6 +51,11 @@ type Reply = {
   action?: AgentAction;
 };
 const words: { topic: Topic; expression: RegExp }[] = [
+  {
+    topic: "interests",
+    expression:
+      /\b(?:matches?|fits?|based on)\b.*\b(?:my interests|what i enjoy)\b/i,
+  },
   {
     topic: "compare",
     expression:
@@ -121,6 +131,38 @@ export function answerQuestion(
   const path = careers[state.profile.career ?? "ai"];
   const move = nextMove(state);
   switch (topic) {
+    case "interests": {
+      const match = matchCareers(state.profile).find(
+        (item) => item.interests.length || item.overlap.length,
+      );
+      if (!match)
+        return {
+          text: "Choose a few interests in your profile to get a starting point for career exploration.",
+          link: { label: "Update interests", path: "settings" },
+        };
+      const reasons = [
+        match.interests.length
+          ? "your interests in " + match.interests.join(", ")
+          : "",
+        match.overlap.length
+          ? "your experience with " +
+            match.overlap.map((id) => skills[id].name).join(", ")
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" and ");
+      return {
+        text:
+          match.career.name +
+          " lines up with " +
+          reasons +
+          ". Compare its day-to-day work and starter project in Discover.",
+        link: {
+          label: "Explore " + match.career.name,
+          path: "discover?career=" + match.career.id,
+        },
+      };
+    }
     case "compare": {
       const first = path;
       const named = careerIds
@@ -201,13 +243,20 @@ export function answerQuestion(
       };
     }
     case "prepare": {
+      const normalized = prompt.toLowerCase();
       const role =
+        opportunities.find((item) =>
+          normalized.includes(
+            item.title.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase(),
+          ),
+        ) ??
         state.saved
           .map(getOpportunity)
           .find(
             (item) =>
               item && (item.kind === "Internship" || item.kind === "Job"),
-          ) ?? getOpportunity("ai-intern");
+          ) ??
+        getOpportunity("ai-intern");
       if (!role)
         return {
           text: "Paste a role description and compare it with your workspace.",
@@ -225,7 +274,7 @@ export function answerQuestion(
           (missing.length
             ? "plan to build evidence for " + missing.join(", ") + "."
             : "you have learning or evidence for all listed skills. Prepare a concise example of your work."),
-        link: { label: "Open applications", path: "jobs" },
+        link: { label: "Open preparation", path: "prepare?role=" + role.id },
         action: { type: "prepare", opportunity: role.id },
       };
     }

@@ -108,6 +108,7 @@ export function useSemantic() {
         (percent) =>
           setMessage("Downloading local model · " + Math.round(percent) + "%"),
       );
+      if (request.signal.aborted || controller.current !== request) return null;
       setMessage("Matched using the local semantic model.");
       integrations.set("semantic", true);
       return result;

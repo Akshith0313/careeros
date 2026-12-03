@@ -205,7 +205,9 @@ export function Discover() {
     : (state.profile.career ?? "ai");
   const [second, setSecond] = useState<CareerId | "">("");
   const [interest, setInterest] = useState<(typeof interests)[number] | "">("");
-  const matchingCareers = careerIds.filter((id) => !interest || careers[id].interests.includes(interest));
+  const matchingCareers = careerIds.filter(
+    (id) => !interest || careers[id].interests.includes(interest),
+  );
   const [message, setMessage] = useState("");
   const semantic = useSemantic();
   const [ranked, setRanked] = useState<CareerId[]>([]);
@@ -250,8 +252,37 @@ export function Discover() {
         description="See what people actually do in each career, then compare the skills and projects you could start with."
       />
       <section className="career-browser">
-        <label className="field">Filter by interest<select value={interest} onChange={(event) => setInterest(event.target.value as typeof interest)}><option value="">All interests</option>{interests.map((id) => <option key={id} value={id}>{interestLabels[id]}</option>)}</select></label>
-        <div className="career-rail" role="group" aria-label="Career directions">{matchingCareers.map((id) => <button key={id} aria-pressed={selected === id} onClick={() => setParams({career:id})}>{careers[id].name}</button>)}</div>
+        <label className="field">
+          Filter by interest
+          <select
+            value={interest}
+            onChange={(event) =>
+              setInterest(event.target.value as typeof interest)
+            }
+          >
+            <option value="">All interests</option>
+            {interests.map((id) => (
+              <option key={id} value={id}>
+                {interestLabels[id]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div
+          className="career-rail"
+          role="group"
+          aria-label="Career directions"
+        >
+          {matchingCareers.map((id) => (
+            <button
+              key={id}
+              aria-pressed={selected === id}
+              onClick={() => setParams({ career: id })}
+            >
+              {careers[id].name}
+            </button>
+          ))}
+        </div>
       </section>
       <div className="columns columns-wide">
         <div className="panel stack career-inspector">
@@ -308,7 +339,14 @@ export function Discover() {
                   className="button button-secondary"
                   onClick={() => setParams({ career: item.career.id })}
                 >
-                  <span>{item.career.name}{item.interests.length > 0 && <small className="career-match">Matches {item.interests.join(", ")}</small>}</span>
+                  <span>
+                    {item.career.name}
+                    {item.interests.length > 0 && (
+                      <small className="career-match">
+                        Matches {item.interests.join(", ")}
+                      </small>
+                    )}
+                  </span>
                 </button>
               ))}
             <button
@@ -350,7 +388,13 @@ export function Discover() {
       {second && second !== selected && (
         <section className="panel stack">
           <h2>Career comparison</h2>
-          <p><strong>Shared skills</strong> {careers[selected].skills.filter((id) => careers[second].skills.includes(id)).map((id) => skills[id].name).join(", ") || "These paths start with different skills."}</p>
+          <p>
+            <strong>Shared skills</strong>{" "}
+            {careers[selected].skills
+              .filter((id) => careers[second].skills.includes(id))
+              .map((id) => skills[id].name)
+              .join(", ") || "These paths start with different skills."}
+          </p>
           <div className="columns comparison-enter" key={selected + second}>
             <CareerDetails career={selected} />
             <CareerDetails career={second} />
@@ -476,9 +520,22 @@ export function Roadmap() {
           </Link>
         </Empty>
       )}
-      {view === "Learning journey" && <RoadmapMap steps={steps} selected={params.get("skill")} select={(id) => setParams({skill:id},{replace:true})} projects={state.projects} />}
       {view === "Learning journey" && (
-        <ol className="milestone-list" aria-label="Milestone list">
+        <RoadmapMap
+          steps={steps}
+          selected={params.get("skill")}
+          select={(id) => setParams({ skill: id }, { replace: true })}
+          projects={state.projects}
+          nextSkill={nextMove(state).skill}
+        />
+      )}
+      {view === "Learning journey" && (
+        <ol
+          id="milestone-list"
+          className="milestone-list"
+          aria-label="Milestone list"
+          tabIndex={-1}
+        >
           {steps.map((step) => (
             <li key={step.id}>
               <Milestone step={step} />
@@ -677,7 +734,11 @@ function LessonPanel({ lesson }: { lesson: Lesson }) {
         <Chip tone="blue">{skillStatus(state, lesson.id)}</Chip>
       </div>
       <p>{lesson.content}</p>
-      <pre className="code-example">
+      <pre
+        className="code-example"
+        tabIndex={0}
+        aria-label="Lesson code example"
+      >
         <code>{lesson.example}</code>
       </pre>
       <div>
@@ -685,8 +746,18 @@ function LessonPanel({ lesson }: { lesson: Lesson }) {
         <p>{lesson.practice}</p>
       </div>
       <div className="lesson-flashcard">
-        <div><span className="eyebrow">Flashcard</span><h3>{lesson.flash[0]}</h3></div>
-        <button type="button" className="button button-secondary" onClick={() => setRevealed(!revealed)} aria-expanded={revealed}>{revealed ? "Hide flashcard answer" : "Reveal flashcard answer"}</button>
+        <div>
+          <span className="eyebrow">Flashcard</span>
+          <h3>{lesson.flash[0]}</h3>
+        </div>
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={() => setRevealed(!revealed)}
+          aria-expanded={revealed}
+        >
+          {revealed ? "Hide flashcard answer" : "Reveal flashcard answer"}
+        </button>
         {revealed && <p className="flashcard-answer">{lesson.flash[1]}</p>}
       </div>
       {locked.length ? (
@@ -730,8 +801,16 @@ function LessonPanel({ lesson }: { lesson: Lesson }) {
           </button>
         </form>
       )}
-      {feedback && <div className={passed ? "lesson-confirmation" : undefined}><Notice>{feedback}</Notice></div>}
-      {passed && nextLesson.skill !== lesson.id && <Link className="text-link" to={"/workspace/" + nextLesson.href}>Next recommended step · {nextLesson.title}</Link>
+      {feedback && (
+        <div className={passed ? "lesson-confirmation" : undefined}>
+          <Notice>{feedback}</Notice>
+        </div>
+      )}
+      {passed && nextLesson.skill !== lesson.id && (
+        <Link className="text-link" to={"/workspace/" + nextLesson.href}>
+          Next recommended step · {nextLesson.title}
+        </Link>
+      )}
       <div className="inline">
         <External href={skills[lesson.id].source}>
           Continue with the official tutorial

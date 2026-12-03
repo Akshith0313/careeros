@@ -1,0 +1,97 @@
+.project-brief {
+  padding: clamp(16px, 4vw, 30px);
+  background: var(--peach);
+  border-inline-start: 4px solid var(--orange);
+}
+.project-rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.project-rail a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 7px 10px;
+  border-bottom: 3px solid transparent;
+  overflow-wrap: anywhere;
+}
+.project-rail a[aria-current="page"] {
+  border-bottom-color: var(--brand);
+  color: var(--brand);
+  font-weight: 740;
+}
+.project-board progress {
+  width: 100%;
+  accent-color: var(--brand);
+}
+.project-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.project-step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding-block: 5px;
+  border-bottom: 1px solid var(--line);
+}
+.project-step label {
+  overflow-wrap: anywhere;
+}
+.step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.step-edit {
+  grid-column: 2 / -1;
+  padding-block: 6px;
+}
+.step-grip {
+  display: inline-flex;
+  padding: 8px 4px;
+  color: var(--muted);
+  cursor: grab;
+}
+.project-preview {
+  padding: 12px 14px;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+}
+.project-preview > div {
+  padding-block-start: 12px;
+}
+.identity-editor {
+  align-items: start;
+}
+.identity-editor,
+.identity-paper {
+  overflow-wrap: anywhere;
+}
+.portfolio-paper {
+  padding: 24px;
+  background: var(--blue);
+  border-inline-start: 4px solid var(--brand);
+}
+.portfolio-paper h3 {
+  font-size: 1.75rem;
+}
+@media (max-width: 510px) {
+  .project-step {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 8px;
+  }
+  .step-edit {
+    grid-column: 1;
+  }
+  .step-grip {
+    display: none;
+  }
+}

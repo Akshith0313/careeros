@@ -25,6 +25,8 @@ Open the local URL printed by Vite. Choose **Explore interactive demo** for an i
 
 ## Requirement traceability
 
+See the [implementation and test traceability matrix](REQUIREMENTS_TRACEABILITY.md) for source files, state transitions, AI behavior and known limits.
+
 | Challenge module      | Where to use it                                                                       | Verification                                                        |
 | --------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | Discover              | `/workspace/discover` · seven curated careers, comparison, interest matching and ESCO | Engine ranking, career selection and browser journey                |

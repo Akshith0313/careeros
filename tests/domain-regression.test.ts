@@ -5,6 +5,7 @@ import {
   analyzeDescription,
   nextMove,
   roadmap,
+  simulate,
   skillStatus,
 } from "../src/domain/engine";
 import { careerGraph } from "../src/domain/graph";
@@ -15,6 +16,114 @@ import {
   type Proposal,
 } from "../src/domain/model";
 import { transition } from "../src/domain/transitions";
+
+test("prioritizes a career skill after its prerequisites in forecasts and saved roadmaps", () => {
+  const before = demoState();
+  const preferred = simulate(before, "ai", 4, [], 4, "statistics");
+  expect(preferred.milestones.map((item) => item.id)).toEqual([
+    "statistics",
+    "sql",
+    "ml",
+    "api",
+  ]);
+  const adopted = transition(before, {
+    type: "career",
+    career: "ai",
+    hours: 4,
+    priority: "statistics",
+  });
+  expect(adopted.ok).toBe(true);
+  const restored = restoreState(JSON.stringify(adopted.state));
+  expect(nextMove(restored).skill).toBe("statistics");
+  expect(
+    roadmap(restored)
+      .filter((step) => !step.done)
+      .map((step) => step.id),
+  ).toEqual(preferred.milestones.map((item) => item.id));
+  expect(
+    transition(restored, { type: "career", career: "ai" }).state.profile
+      .priority,
+  ).toBe("statistics");
+  expect(
+    transition(restored, { type: "career", career: "web", priority: "ml" }).ok,
+  ).toBe(false);
+  expect(
+    transition(restored, { type: "career", career: "web" }).state.profile
+      .priority,
+  ).toBeUndefined();
+  expect(
+    transition(restored, { type: "career", career: "ai", priority: null }).state
+      .profile.priority,
+  ).toBeUndefined();
+});
+
+test("moves and renames existing project steps without changing their completion", () => {
+  const before = demoState();
+  const project = "campus-finder";
+  const moved = transition(before, {
+    type: "move-step",
+    project,
+    index: 0,
+    destination: 2,
+  });
+  const renamed = transition(moved.state, {
+    type: "rename-step",
+    project,
+    index: 2,
+    label: "Interview students",
+  });
+  expect(renamed.state.projects[0]?.steps[2]).toEqual({
+    label: "Interview students",
+    done: true,
+  });
+  expect(renamed.state.events[0]?.title).toBe("Project updated");
+  expect(
+    transition(renamed.state, {
+      type: "move-step",
+      project,
+      index: 2,
+      destination: 2,
+    }).state,
+  ).toBe(renamed.state);
+  expect(
+    transition(renamed.state, {
+      type: "move-step",
+      project,
+      index: 2,
+      destination: 3,
+    }).ok,
+  ).toBe(false);
+  expect(
+    transition(renamed.state, {
+      type: "rename-step",
+      project,
+      index: 3,
+      label: "New name",
+    }).ok,
+  ).toBe(false);
+  expect(
+    transition(renamed.state, {
+      type: "rename-step",
+      project,
+      index: 2,
+      label: "Interview students",
+    }).state,
+  ).toBe(renamed.state);
+});
+
+test("responds to the drawer's interest and named opportunity prompts using the student record", () => {
+  const question = "Which career matches my interests?";
+  expect(answerQuestion(blankState(), question).link.path).toBe("settings");
+  expect(answerQuestion(demoState(), question).text).toMatch(
+    /lines up with your interests/,
+  );
+  expect(
+    answerQuestion(
+      demoState(),
+      "How can I prepare for Frontend Developer Intern?",
+    ).link.path,
+  ).toBe("prepare?role=web-intern");
+});
 
 test("recognizes separate clauses in one listing and avoids duplicating preferred skills", () => {
   const result = analyzeDescription(
@@ -194,4 +303,32 @@ test("bases the next move on project progress once a career is complete", () => 
   expect(nextMove(state).title).toContain("Campus Study Finder");
   const event = transition(state, { type: "start", skill: "python" });
   expect(event.state).toBe(state);
+});
+
+test("normalizes equivalent evidence links before checking duplicates", () => {
+  const state = demoState();
+  const first = transition(state, {
+    type: "evidence",
+    input: {
+      project: "campus-finder",
+      skill: "sql",
+      label: "Query",
+      url: "HTTPS://EXAMPLE.ORG:443",
+      type: "Documentation",
+    },
+  });
+  expect(first.ok).toBe(true);
+  expect(first.state.evidence[0]?.url).toBe("https://example.org/");
+  const repeated = transition(first.state, {
+    type: "evidence",
+    input: {
+      project: "campus-finder",
+      skill: "sql",
+      label: "Same query",
+      url: "https://example.org/",
+      type: "Documentation",
+    },
+  });
+  expect(repeated.state).toBe(first.state);
+  expect(repeated.message).toContain("already linked");
 });

@@ -1,6 +1,15 @@
-import { useState, type FormEvent } from "react";
-import { ArrowUpRight, Braces, Download, FileText, Plus } from "lucide-react";
-import { Link } from "react-router-dom";
+import { useRef, useState, type FormEvent } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpRight,
+  Braces,
+  Download,
+  FileText,
+  GripVertical,
+  Plus,
+} from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useStudent } from "../app/store";
 import { Chip, Empty, External, Modal, Notice, PageTitle } from "../app/ui";
 import {
@@ -11,8 +20,15 @@ import {
   type SkillId,
 } from "../domain/catalog";
 import { ready, skillStatus } from "../domain/engine";
-import { limit, safeUrl, type StudentProject } from "../domain/model";
+import {
+  educationOptions,
+  limit,
+  safeUrl,
+  type StudentProfile,
+  type StudentProject,
+} from "../domain/model";
 import { RepositoryLookup } from "./ServicePanels";
+import "./studio.css";
 
 const evidenceTypes = [
   "Repository",
@@ -23,12 +39,25 @@ const evidenceTypes = [
 
 export function Build() {
   const [state, dispatch] = useStudent();
-  const [form, setForm] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const [createOpen, setCreateOpen] = useState(false);
+  const form = createOpen || params.get("create") === "1";
   const [message, setMessage] = useState("");
   const career = careers[state.profile.career ?? "ai"];
   const [selected, setSelected] = useState<SkillId[]>([]);
   const [brief, setBrief] = useState(false);
   const projectSkills = career.skills.slice(0, 2);
+  const active = state.projects.find(
+    (project) => project.id === params.get("project"),
+  );
+  function closeForm() {
+    setCreateOpen(false);
+    if (params.has("create")) {
+      const next = new URLSearchParams(params);
+      next.delete("create");
+      setParams(next, { replace: true });
+    }
+  }
   function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
@@ -41,7 +70,15 @@ export function Build() {
       },
     });
     setMessage(result.message);
-    if (result.ok) setForm(false);
+    if (result.ok) {
+      setCreateOpen(false);
+      const created = result.state.projects.at(-1);
+      if (created)
+        setParams(
+          { project: created.id },
+          { replace: form && params.has("create") },
+        );
+    }
   }
   return (
     <div className="stack">
@@ -56,7 +93,7 @@ export function Build() {
               setBrief(false);
               setSelected([]);
               setMessage("");
-              setForm(true);
+              setCreateOpen(true);
             }}
           >
             <Plus size={17} aria-hidden="true" /> New project
@@ -64,7 +101,7 @@ export function Build() {
         }
       />
       {message && !form && <Notice>{message}</Notice>}
-      <section className="panel panel-peach stack">
+      <section className="project-brief stack">
         <div className="inline">
           <Braces size={18} aria-hidden="true" />
           <Chip tone="peach">Suggested project · Beginner</Chip>
@@ -98,15 +135,34 @@ export function Build() {
             setBrief(true);
             setSelected(projectSkills);
             setMessage("");
-            setForm(true);
+            setCreateOpen(true);
           }}
         >
           Use this project brief
         </button>
       </section>
       <h2 className="section-title">Your projects</h2>
+      {state.projects.length > 0 && (
+        <nav className="project-rail" aria-label="Project boards">
+          <Link
+            to="/workspace/build"
+            aria-current={active ? undefined : "page"}
+          >
+            All projects
+          </Link>
+          {state.projects.map((project) => (
+            <Link
+              key={project.id}
+              to={"?project=" + project.id}
+              aria-current={active?.id === project.id ? "page" : undefined}
+            >
+              {project.title}
+            </Link>
+          ))}
+        </nav>
+      )}
       {state.projects.length ? (
-        state.projects.map((project) => (
+        (active ? [active] : state.projects).map((project) => (
           <Project key={project.id} project={project} />
         ))
       ) : (
@@ -118,7 +174,7 @@ export function Build() {
         Open Proof of Work <ArrowUpRight size={15} aria-hidden="true" />
       </Link>
       {form && (
-        <Modal title="Create a project" close={() => setForm(false)}>
+        <Modal title="Create a project" close={closeForm}>
           <form className="stack" onSubmit={create}>
             <label className="field">
               Project title
@@ -177,6 +233,9 @@ function Project({ project }: { project: StudentProject }) {
   const [state, dispatch] = useStudent();
   const [evidenceForm, setShowEvidence] = useState(false);
   const [message, setMessage] = useState("");
+  const [editing, setEditing] = useState<number | null>(null);
+  const drag = useRef<number | null>(null);
+  const stepList = useRef<HTMLOListElement>(null);
   const [proposal, setProposal] = useState<{
     url: string;
     label: string;
@@ -193,6 +252,40 @@ function Project({ project }: { project: StudentProject }) {
     });
     setMessage(result.message);
     if (result.ok) form.reset();
+  }
+  function renameStep(event: FormEvent<HTMLFormElement>, index: number) {
+    event.preventDefault();
+    const label = String(new FormData(event.currentTarget).get("label") ?? "");
+    const result = dispatch({
+      type: "rename-step",
+      project: project.id,
+      index,
+      label,
+    });
+    setMessage(result.message);
+    if (result.ok) setEditing(null);
+  }
+  function moveStep(index: number, destination: number, restoreFocus = false) {
+    const result = dispatch({
+      type: "move-step",
+      project: project.id,
+      index,
+      destination,
+    });
+    if (!result.ok) {
+      setMessage(result.message);
+      return;
+    }
+    setEditing(null);
+    setMessage(
+      index === destination
+        ? result.message
+        : "Milestone moved to position " + (destination + 1) + ".",
+    );
+    if (restoreFocus) {
+      const row = stepList.current?.children[destination];
+      row?.querySelector<HTMLElement>("input[type=checkbox]")?.focus();
+    }
   }
   function addEvidence(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -219,7 +312,7 @@ function Project({ project }: { project: StudentProject }) {
     }
   }
   return (
-    <article className="panel stack">
+    <article className="panel project-board stack">
       <div className="inline spread">
         <h3>{project.title}</h3>
         <Chip tone={done === project.steps.length ? "sage" : "blue"}>
@@ -229,33 +322,117 @@ function Project({ project }: { project: StudentProject }) {
         </Chip>
       </div>
       <p>{project.description}</p>
+      <progress
+        aria-label={project.title + " progress"}
+        value={done}
+        max={project.steps.length}
+      />
       <div className="inline">
         {project.skills.map((id) => (
           <Chip key={id}>{skills[id].name}</Chip>
         ))}
       </div>
-      <fieldset>
-        <legend>Project milestones</legend>
-        {project.steps.map((step, index) => (
-          <label className="check" key={index}>
-            <input
-              type="checkbox"
-              checked={step.done}
-              onChange={(event) =>
-                setMessage(
-                  dispatch({
-                    type: "step",
-                    project: project.id,
-                    index,
-                    done: event.target.checked,
-                  }).message,
-                )
-              }
-            />
-            {step.label}
-          </label>
-        ))}
-      </fieldset>
+      <div className="stack stack-sm">
+        <h4>Project milestones</h4>
+        <ol className="project-steps" ref={stepList}>
+          {project.steps.map((step, index) => (
+            <li
+              className="project-step"
+              key={index}
+              onDragOver={(event) => {
+                if (drag.current !== null) event.preventDefault();
+              }}
+              onDrop={(event) => {
+                if (drag.current === null) return;
+                event.preventDefault();
+                moveStep(drag.current, index);
+                drag.current = null;
+              }}
+            >
+              <span
+                className="step-grip"
+                aria-hidden="true"
+                draggable
+                onDragStart={(event) => {
+                  drag.current = index;
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData("text/plain", step.label);
+                }}
+                onDragEnd={() => {
+                  drag.current = null;
+                }}
+              >
+                <GripVertical size={16} />
+              </span>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={step.done}
+                  onChange={(event) =>
+                    setMessage(
+                      dispatch({
+                        type: "step",
+                        project: project.id,
+                        index,
+                        done: event.target.checked,
+                      }).message,
+                    )
+                  }
+                />
+                {step.label}
+              </label>
+              <div className="step-actions">
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={"Move " + step.label + " up"}
+                  disabled={index === 0}
+                  onClick={() => moveStep(index, index - 1, true)}
+                >
+                  <ArrowUp size={15} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={"Move " + step.label + " down"}
+                  disabled={index === project.steps.length - 1}
+                  onClick={() => moveStep(index, index + 1, true)}
+                >
+                  <ArrowDown size={15} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="button button-small button-secondary"
+                  aria-label={"Edit " + step.label}
+                  aria-expanded={editing === index}
+                  onClick={() => setEditing(editing === index ? null : index)}
+                >
+                  Edit
+                </button>
+              </div>
+              {editing === index && (
+                <form
+                  className="inline step-edit"
+                  onSubmit={(event) => renameStep(event, index)}
+                >
+                  <label className="field">
+                    Milestone name
+                    <input
+                      name="label"
+                      required
+                      maxLength={150}
+                      defaultValue={step.label}
+                    />
+                  </label>
+                  <button className="button button-small button-primary">
+                    Save milestone
+                  </button>
+                </form>
+              )}
+            </li>
+          ))}
+        </ol>
+      </div>
       <details>
         <summary>Add a project milestone</summary>
         <form className="inline" onSubmit={addStep}>
@@ -272,7 +449,12 @@ function Project({ project }: { project: StudentProject }) {
         <ul className="record-list">
           {links.map((item) => (
             <li className="summary-row" key={item.id}>
-              <External href={item.url}>{item.label}</External>
+              <div>
+                <External href={item.url}>{item.label}</External>
+                <p className="small">
+                  {item.type} · {new URL(item.url).hostname}
+                </p>
+              </div>
               <Chip tone="sage">{skills[item.skill].name}</Chip>
             </li>
           ))}
@@ -344,6 +526,22 @@ function Project({ project }: { project: StudentProject }) {
           <RepositoryLookup onUse={(result) => setProposal(result)} />
         </section>
       )}
+      <details className="project-preview">
+        <summary>Preview this portfolio entry</summary>
+        <div className="stack stack-sm">
+          <h4>{project.title}</h4>
+          <p>{project.description}</p>
+          <p>{project.skills.map((id) => skills[id].name).join(" · ")}</p>
+          {links.map((item) => (
+            <External key={item.id} href={item.url}>
+              {item.label}
+            </External>
+          ))}
+          <Link className="text-link" to="/workspace/identity">
+            Open portfolio preview
+          </Link>
+        </div>
+      </details>
       {message && <Notice>{message}</Notice>}
     </article>
   );
@@ -417,6 +615,7 @@ export function Proof() {
 export function Identity() {
   const [state, dispatch] = useStudent();
   const [bio, setBio] = useState(state.profile.bio);
+  const [education, setEducation] = useState(state.profile.education);
   const [showSkills, setShowSkills] = useState(true);
   const [showProjects, setShowProjects] = useState(true);
   const [showAchievements, setShowAchievements] = useState(false);
@@ -457,7 +656,7 @@ export function Identity() {
           </button>
         }
       />
-      <div className="columns">
+      <div className="columns identity-editor">
         <div className="stack">
           <form
             className="panel stack"
@@ -466,7 +665,7 @@ export function Identity() {
               setMessage(
                 dispatch({
                   type: "profile",
-                  profile: { ...state.profile, bio },
+                  profile: { ...state.profile, bio, education },
                 }).message,
               );
             }}
@@ -480,6 +679,21 @@ export function Identity() {
                 value={bio}
                 onChange={(event) => setBio(event.target.value)}
               />
+            </label>
+            <label className="field">
+              Education
+              <select
+                value={education}
+                onChange={(event) =>
+                  setEducation(
+                    event.target.value as StudentProfile["education"],
+                  )
+                }
+              >
+                {educationOptions.map((option) => (
+                  <option key={option}>{option}</option>
+                ))}
+              </select>
             </label>
             <button className="button button-secondary">Save bio</button>
             {message && <Notice>{message}</Notice>}
@@ -511,7 +725,7 @@ export function Identity() {
               Recent achievements
             </label>
             <Link className="text-link" to="/workspace/settings">
-              Edit name or education{" "}
+              Manage profile and self-reported skills{" "}
               <ArrowUpRight size={15} aria-hidden="true" />
             </Link>
           </section>
@@ -557,12 +771,14 @@ export function Identity() {
           </div>
           <article
             className={
-              kind === "Résumé" ? "resume-paper" : "panel panel-blue stack"
+              kind === "Résumé"
+                ? "resume-paper identity-paper"
+                : "identity-paper portfolio-paper stack"
             }
           >
             <FileText size={19} aria-hidden="true" />
             <h3>{state.profile.name}</h3>
-            <p>{state.profile.education}</p>
+            <p>{education}</p>
             <p>{bio.trim() || "Add a short introduction."}</p>
             {showSkills && (
               <>

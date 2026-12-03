@@ -371,16 +371,41 @@ legend {
   padding: 0;
   margin: 11px 0 0;
 }
-.search-results a {
+.search-results :is(a, .command-button) {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  width: 100%;
   min-height: 44px;
-  padding: 6px;
+  padding: 6px 14px;
+  color: var(--ink);
+  background: var(--surface);
+  text-align: left;
+  border: 0;
   border-bottom: 1px solid var(--line);
 }
-.search-results a:hover {
+.search-results :is(a, .command-button):is(:hover, :focus-visible) {
   background: var(--blue);
+}
+.palette-field span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.palette-results {
+  max-height: min(52vh, 430px);
+  overflow: auto;
+  margin-block: 14px;
+}
+.palette-results section + section {
+  margin-top: 14px;
+}
+.palette-results h3,
+.palette-hint {
+  padding-inline: 8px;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 .tabs {
   display: flex;
@@ -460,18 +485,23 @@ details > summary {
   padding-left: 19px;
 }
 @media print {
-  body:has(.resume-paper) * {
+  body:has(.identity-paper) * {
     visibility: hidden;
   }
-  .resume-paper,
-  .resume-paper * {
+  .identity-paper,
+  .identity-paper * {
     visibility: visible !important;
   }
-  .resume-paper {
+  .identity-paper {
     position: absolute;
     inset: 0;
     border: none;
     padding: 0;
+    background: white !important;
+    color: #171a26 !important;
+  }
+  .identity-paper a {
+    color: #1836c6;
   }
 }
 @media (max-width: 950px) {

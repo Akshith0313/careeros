@@ -32,6 +32,7 @@ const commandSchema = z.discriminatedUnion("type", [
     type: z.literal("career"),
     career: careerId,
     hours: weeklyHours.optional(),
+    priority: skillId.nullable().optional(),
   }),
   z.object({ type: z.literal("theme"), theme: z.enum(["light", "dark"]) }),
   z.object({ type: z.literal("start"), skill: skillId }),
@@ -52,6 +53,18 @@ const commandSchema = z.discriminatedUnion("type", [
     type: z.literal("add-step"),
     project: id,
     label: cleanText(150).min(1),
+  }),
+  z.object({
+    type: z.literal("rename-step"),
+    project: id,
+    index: z.number().int().min(0).max(11),
+    label: cleanText(150).min(1),
+  }),
+  z.object({
+    type: z.literal("move-step"),
+    project: id,
+    index: z.number().int().min(0).max(11),
+    destination: z.number().int().min(0).max(11),
   }),
   z.object({ type: z.literal("evidence"), input: evidenceForm }),
   z.object({ type: z.literal("remove-evidence"), id }),
@@ -77,6 +90,18 @@ const clock: Clock = {
   id: () => crypto.randomUUID(),
   now: () => new Date().toISOString(),
 };
+
+function reconcileProgress(state: StudentState) {
+  const progress = { ...state.progress };
+  const next = { ...state, progress };
+  for (const skill of prerequisiteOrder(
+    Object.keys(progress) as (keyof typeof skills)[],
+  ).order) {
+    if (skills[skill].needs.some((need) => !ready(next, need)))
+      delete progress[skill];
+  }
+  return next;
+}
 
 export function transition(
   state: StudentState,
@@ -130,9 +155,18 @@ export function transition(
       );
     }
     case "career": {
+      const priority =
+        command.priority === undefined &&
+        state.profile.career === command.career
+          ? state.profile.priority
+          : (command.priority ?? undefined);
+      if (priority && !careers[command.career].skills.includes(priority))
+        return fail("Choose a learning priority from this career.");
       if (
         state.profile.career === command.career &&
-        (command.hours === undefined || state.profile.hours === command.hours)
+        (command.hours === undefined ||
+          state.profile.hours === command.hours) &&
+        state.profile.priority === priority
       )
         return success(state, "This is already your current direction.");
       return record(
@@ -142,6 +176,7 @@ export function transition(
             ...state.profile,
             career: command.career,
             hours: command.hours ?? state.profile.hours,
+            priority,
           },
         },
         "Career direction selected",
@@ -176,15 +211,8 @@ export function transition(
     case "undo": {
       const progress = { ...state.progress };
       delete progress[command.skill];
-      const next = { ...state, progress };
-      for (const skill of prerequisiteOrder(
-        Object.keys(progress) as (keyof typeof skills)[],
-      ).order) {
-        if (skills[skill].needs.some((need) => !ready(next, need)))
-          delete progress[skill];
-      }
       return record(
-        next,
+        reconcileProgress({ ...state, progress }),
         "Learning progress revised",
         skills[command.skill].name,
       );
@@ -205,6 +233,8 @@ export function transition(
       );
     }
     case "step":
+    case "rename-step":
+    case "move-step":
     case "add-step": {
       const project = state.projects.find(
         (item) => item.id === command.project,
@@ -212,19 +242,30 @@ export function transition(
       if (!project) return fail("This project is unavailable.");
       if (command.type === "add-step" && project.steps.length >= 12)
         return fail("A project can have up to 12 steps.");
-      if (command.type === "step" && !project.steps[command.index])
+      const step =
+        command.type === "add-step" ? undefined : project.steps[command.index];
+      if (command.type !== "add-step" && !step)
         return fail("This project step is unavailable.");
-      const steps =
-        command.type === "add-step"
-          ? [...project.steps, { label: command.label, done: false }]
-          : project.steps.map((step, index) =>
-              index === command.index ? { ...step, done: command.done } : step,
-            );
-      if (
-        command.type === "step" &&
-        project.steps[command.index]?.done === command.done
-      )
-        return success(state, "This step is already up to date.");
+      const steps = [...project.steps];
+      if (command.type === "add-step") {
+        steps.push({ label: command.label, done: false });
+      } else if (command.type === "move-step") {
+        if (!step) return fail("This project step is unavailable.");
+        if (!steps[command.destination])
+          return fail("This position is unavailable.");
+        if (command.index === command.destination)
+          return success(state, "This step is already in that position.");
+        steps.splice(command.index, 1);
+        steps.splice(command.destination, 0, step);
+      } else if (step) {
+        const updated =
+          command.type === "step"
+            ? { ...step, done: command.done }
+            : { ...step, label: command.label };
+        if (step.label === updated.label && step.done === updated.done)
+          return success(state, "This step is already up to date.");
+        steps[command.index] = updated;
+      }
       const next = {
         ...state,
         projects: state.projects.map((item) =>
@@ -233,7 +274,7 @@ export function transition(
       };
       return record(
         next,
-        steps.every((step) => step.done)
+        command.type === "step" && steps.every((step) => step.done)
           ? "Project completed"
           : "Project updated",
         project.title,
@@ -271,16 +312,11 @@ export function transition(
         ...state,
         evidence: state.evidence.filter((item) => item.id !== command.id),
       };
-      const next = prerequisiteOrder(
-        Object.keys(reduced.progress) as (keyof typeof skills)[],
-      ).order.reduce((result, skill) => {
-        if (skills[skill].needs.every((need) => ready(result, need)))
-          return result;
-        const progress = { ...result.progress };
-        delete progress[skill];
-        return { ...result, progress };
-      }, reduced);
-      return record(next, "Evidence removed", evidence.label);
+      return record(
+        reconcileProgress(reduced),
+        "Evidence removed",
+        evidence.label,
+      );
     }
     case "save": {
       const opportunity = getOpportunity(command.opportunity);

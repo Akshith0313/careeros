@@ -31,10 +31,12 @@ export function AgentContent({
   compact = false,
   openPage,
   context,
+  roleId,
 }: {
   compact?: boolean;
   openPage?: () => void;
   context?: string;
+  roleId?: string | null;
 }) {
   const [state, dispatch] = useStudent();
   const [prompt, setPrompt] = useState("");
@@ -45,14 +47,30 @@ export function AgentContent({
   const semantic = useSemantic();
   const request = useRef(0);
   const next = nextMove(state);
-  const project = state.projects.find((item) => item.steps.some((step) => !step.done));
-  const saved = opportunities.find((item) => state.saved.includes(item.id));
-  const contextual = context?.endsWith("/discover") ? "Which career matches my interests?"
-    : context?.endsWith("/build") ? (project ? "What should I build next for " + project.title + "?" : "What project can demonstrate my skills?")
-    : context?.match(/\/(jobs|prepare|opportunities)$/) && saved ? "How can I prepare for " + saved.title + "?"
-    : context?.endsWith("/roadmap") || context?.endsWith("/learn") ? (next.skill ? "What should I learn next about " + skills[next.skill].name + "?" : "What should I complete next?")
-    : undefined;
-  const prompts = contextual ? [contextual, ...suggestions.slice(0,3)] : suggestions;
+  const project = state.projects.find((item) =>
+    item.steps.some((step) => !step.done),
+  );
+  const saved =
+    opportunities.find((item) => item.id === roleId) ??
+    opportunities.find((item) => state.saved.includes(item.id));
+  const contextual = context?.endsWith("/discover")
+    ? "Which career matches my interests?"
+    : context?.endsWith("/build")
+      ? project
+        ? "What should I build next for " + project.title + "?"
+        : "What project can demonstrate my skills?"
+      : context?.match(/\/(jobs|prepare|opportunities)$/)
+        ? saved
+          ? "How can I prepare for " + saved.title + "?"
+          : "What should I practice for an internship?"
+        : context?.endsWith("/roadmap") || context?.endsWith("/learn")
+          ? next.skill
+            ? "What should I learn next about " + skills[next.skill].name + "?"
+            : "What should I complete next?"
+          : undefined;
+  const prompts = contextual
+    ? [contextual, ...suggestions.slice(0, 3)]
+    : suggestions;
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const question = prompt.trim();
@@ -154,7 +172,10 @@ export function AgentContent({
             <button
               type="button"
               className="button button-secondary"
-              onClick={() => { request.current++; semantic.cancel(); }}
+              onClick={() => {
+                request.current++;
+                semantic.cancel();
+              }}
             >
               Cancel matching
             </button>

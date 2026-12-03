@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   Braces,
@@ -22,8 +22,11 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useStudent } from "./store";
 import { Brand, Chip, Modal } from "./ui";
 import { CommandPalette } from "./CommandPalette";
-import { AgentContent } from "../features/Agent";
 import "./workspace.css";
+
+const AgentContent = lazy(() =>
+  import("../features/Agent").then((view) => ({ default: view.AgentContent })),
+);
 
 const sections = [
   [
@@ -234,10 +237,26 @@ export default function Shell() {
       >
         <Sparkles size={17} aria-hidden="true" /> Ask NEXT
       </button>
-      {search && <CommandPalette modules={searchable} close={() => setSearch(false)} ask={() => {setSearch(false);setAgent(true);}} />}
+      {search && (
+        <CommandPalette
+          modules={searchable}
+          close={() => setSearch(false)}
+          ask={() => {
+            setSearch(false);
+            setAgent(true);
+          }}
+        />
+      )}
       {agent && (
         <Modal title="Ask NEXT" close={() => setAgent(false)} variant="drawer">
-          <AgentContent compact context={location.pathname} openPage={() => setAgent(false)} />
+          <Suspense fallback={<p role="status">Opening NEXT…</p>}>
+            <AgentContent
+              compact
+              context={location.pathname}
+              roleId={new URLSearchParams(location.search).get("role")}
+              openPage={() => setAgent(false)}
+            />
+          </Suspense>
         </Modal>
       )}
     </div>

@@ -2,12 +2,12 @@ import { expect, test } from "@playwright/test";
 
 test("complete connected student journey survives a refresh", async ({
   page,
-}) => {
+}, info) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: /You don't need/i }),
+    page.getByRole("heading", { name: /Your future is/i }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Product Design", exact: true })
@@ -45,6 +45,10 @@ test("complete connected student journey survives a refresh", async ({
   await page.getByRole("radio", { name: "WHERE year = 1" }).check();
   await page.getByRole("button", { name: "Check answer" }).click();
   await expect(page.getByRole("status")).toContainText("Correct.");
+  await page.screenshot({
+    path: info.outputPath("sql-assessment.png"),
+    animations: "disabled",
+  });
   await nav.getByRole("link", { name: "Roadmap", exact: true }).click();
   await expect(ml).toContainText("Available");
   await nav.getByRole("link", { name: "Build & Showcase" }).click();
@@ -72,6 +76,13 @@ test("complete connected student journey survives a refresh", async ({
     .getByLabel("Artifact URL")
     .fill("https://example.org/study-query");
   await project.getByRole("button", { name: "Save evidence" }).click();
+  await project
+    .getByRole("heading", { name: "Study Space Analyzer" })
+    .scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: info.outputPath("project-evidence.png"),
+    animations: "disabled",
+  });
   await nav.getByRole("link", { name: "Career Digital Twin" }).click();
   await page.getByLabel("Filter node type").selectOption("Evidence");
   await expect(
@@ -89,6 +100,10 @@ test("complete connected student journey survives a refresh", async ({
   );
   await page.getByRole("button", { name: "Add plan to my roadmap" }).click();
   await expect(page.getByRole("status")).toContainText("already covers");
+  await page.screenshot({
+    path: info.outputPath("preparation-results.png"),
+    animations: "disabled",
+  });
   await nav.getByRole("link", { name: "Professional Identity" }).click();
   await expect(
     page.getByText("Study Space Analyzer", { exact: true }),
@@ -117,6 +132,10 @@ test("complete connected student journey survives a refresh", async ({
   await expect(
     page.getByRole("heading", { name: "Weekly learning time updated" }),
   ).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("career-replay.png"),
+    animations: "disabled",
+  });
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "Assessment completed" }),
@@ -212,6 +231,7 @@ test("every core page renders without horizontal overflow at requested desktop a
             (route === "/" ? "landing" : route.slice(1).replaceAll("/", "-")) +
               ".png",
           ),
+          animations: "disabled",
         });
     }
   }

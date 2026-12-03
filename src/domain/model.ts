@@ -80,13 +80,22 @@ const profileSchema = z.object({
   goal: cleanText(220),
   bio: cleanText(limit.bio),
   career: careerId.nullable(),
+  priority: skillId.optional(),
 });
 
 const evidenceSchema = z.object({
   id,
   skill: skillId,
   label: requiredText(limit.title),
-  url: cleanText(limit.url).refine((value) => Boolean(safeUrl(value))),
+  url: cleanText(limit.url).transform((value, context) => {
+    const normalized = safeUrl(value);
+    if (normalized) return normalized;
+    context.addIssue({
+      code: "custom",
+      message: "Use a valid public HTTPS link.",
+    });
+    return z.NEVER;
+  }),
   type: z.enum(["Repository", "Demo", "Documentation", "Certificate"]),
   project: id,
 });

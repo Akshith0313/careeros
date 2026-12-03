@@ -97,7 +97,7 @@ export function matchCareers(profile: StudentProfile) {
 
 export function roadmap(state: StudentState, career = state.profile.career) {
   const requested = uniqueSkills([
-    ...(career ? careers[career].skills : []),
+    ...(career ? prioritize(career, state.profile.priority) : []),
     ...state.targets.flatMap((target) => target.skills),
   ]);
   const { order, cycles } = prerequisiteOrder(requested);
@@ -130,16 +130,24 @@ export function roadmap(state: StudentState, career = state.profile.career) {
 }
 export type LearningMilestone = ReturnType<typeof roadmap>[number];
 
+function prioritize(career: CareerId, priority?: SkillId) {
+  const planned = careers[career].skills;
+  return priority && planned.includes(priority)
+    ? [priority, ...planned.filter((id) => id !== priority)]
+    : planned;
+}
+
 export function simulate(
   state: StudentState,
   career: CareerId,
   hours: number,
   capabilities: SkillId[] = [],
   horizon = 8,
+  priority?: SkillId,
 ) {
   const weekly = weeklyHours.safeParse(hours);
   const available = weekly.success ? weekly.data : state.profile.hours;
-  const steps = prerequisiteOrder(careers[career].skills).order.filter(
+  const steps = prerequisiteOrder(prioritize(career, priority)).order.filter(
     (skill) => !ready(state, skill) && !capabilities.includes(skill),
   );
   let workload = 0;
@@ -167,6 +175,11 @@ export function getOpportunity(id: string): Opportunity | undefined {
 export function nextMove(state: StudentState) {
   const path = state.profile.career ? careers[state.profile.career] : undefined;
   const saved = opportunities.filter((item) => state.saved.includes(item.id));
+  const priority = state.profile.priority;
+  const preferred =
+    priority && path?.skills.includes(priority)
+      ? prerequisiteOrder([priority]).order
+      : [];
   const available = roadmap(state).filter(
     (step) => step.status === "Available" || step.status === "In progress",
   );
@@ -179,6 +192,8 @@ export function nextMove(state: StudentState) {
       (a, b) =>
         Number(b.step.status === "In progress") -
           Number(a.step.status === "In progress") ||
+        Number(preferred.includes(b.step.id)) -
+          Number(preferred.includes(a.step.id)) ||
         Number(Boolean(b.requirement)) - Number(Boolean(a.requirement)) ||
         Number(b.step.hours <= state.profile.hours) -
           Number(a.step.hours <= state.profile.hours),
@@ -199,7 +214,7 @@ export function nextMove(state: StudentState) {
         : "Practice " + next.step.name,
       reason: reasons.join(" and ") + ".",
       hours: next.step.hours,
-      href: next.step.lesson ? "learn?skill=" + next.step.id : "roadmap",
+      href: (next.step.lesson ? "learn" : "roadmap") + "?skill=" + next.step.id,
       skill: next.step.id,
       criteria: next.step.description,
     };

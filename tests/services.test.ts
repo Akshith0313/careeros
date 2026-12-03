@@ -196,3 +196,75 @@ test("only returns active Jobicy listings with safe links, searchable text and a
     message: expect.stringContaining("Wait"),
   });
 });
+
+test("honors a provider retry date and recovers after its window", async () => {
+  let now = Date.parse("2026-12-03T00:00:00.000Z");
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      new Response(null, {
+        status: 429,
+        headers: { "retry-after": "Thu, 03 Dec 2026 00:02:00 GMT" },
+      }),
+    )
+    .mockResolvedValueOnce(json({ name: "Recovered" }));
+  const client = createPublicClient(fetcher, () => now);
+  expect(await client.get("esco", "/test", schema)).toMatchObject({
+    ok: false,
+  });
+  now += 90_000;
+  expect(await client.get("esco", "/test", schema)).toMatchObject({
+    ok: false,
+    message: expect.stringContaining("limiting"),
+  });
+  expect(fetcher).toHaveBeenCalledOnce();
+  now += 30_000;
+  expect(await client.get("esco", "/test", schema)).toMatchObject({
+    ok: true,
+    data: { name: "Recovered" },
+  });
+});
+
+test("reports provider status failures, retries and expires cached data", async () => {
+  let now = 100;
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(json({ name: "First" }))
+    .mockResolvedValueOnce(json({ name: "Updated" }));
+  const client = createPublicClient(fetcher, () => now);
+  expect(await client.get("github", "/test", schema)).toMatchObject({
+    ok: false,
+    message: expect.stringContaining("not found"),
+  });
+  expect(await client.get("github", "/test", schema)).toMatchObject({
+    ok: false,
+    message: expect.stringContaining("temporarily"),
+  });
+  expect(await client.get("github", "/test", schema)).toMatchObject({
+    ok: true,
+    source: "Live API",
+  });
+  expect(await client.get("github", "/test", schema)).toMatchObject({
+    ok: true,
+    source: "Cached API",
+    data: { name: "First" },
+  });
+  now += 300_000;
+  expect(await client.get("github", "/test", schema)).toMatchObject({
+    ok: true,
+    source: "Live API",
+    data: { name: "Updated" },
+  });
+});
+
+test("rejects oversized streamed bodies even without a content-length header", async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response(new Uint8Array(2_000_001)));
+  const client = createPublicClient(fetcher);
+  expect(await client.get("esco", "/test", schema)).toMatchObject({
+    ok: false,
+  });
+});

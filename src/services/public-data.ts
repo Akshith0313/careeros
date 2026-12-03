@@ -81,6 +81,22 @@ type ApiId = keyof typeof origins;
 const maxBytes = 2_000_000;
 const maxCacheEntries = 30;
 
+function retryAt(headers: Headers, now: number) {
+  const retry = headers.get("retry-after");
+  const delay = retry && /^\d+$/.test(retry) ? Number(retry) * 1000 : NaN;
+  const retryDate = retry ? Date.parse(retry) : NaN;
+  const reset = Number(headers.get("x-ratelimit-reset")) * 1000;
+  const providerTime = Math.max(
+    Number.isFinite(delay)
+      ? now + delay
+      : Number.isFinite(retryDate)
+        ? retryDate
+        : 0,
+    Number.isFinite(reset) ? reset : 0,
+  );
+  return providerTime > now ? providerTime : now + 60_000;
+}
+
 async function boundedJson(response: Response) {
   if (
     Number(response.headers.get("content-length")) > maxBytes ||
@@ -131,7 +147,12 @@ export function createPublicClient(
     path: string,
     schema: z.ZodType<T>,
   ): Promise<RemoteResult<T>> {
-    const url = new URL(path, origins[service]);
+    let url: URL;
+    try {
+      url = new URL(path, origins[service]);
+    } catch {
+      return { ok: false, message: "This lookup address is unsupported." };
+    }
     if (
       url.origin !== origins[service] ||
       !path.startsWith("/") ||
@@ -187,10 +208,7 @@ export function createPublicClient(
           (response.status === 403 &&
             response.headers.get("x-ratelimit-remaining") === "0")
         ) {
-          const wait = Number(response.headers.get("retry-after")) || 60;
-          const reset =
-            Number(response.headers.get("x-ratelimit-reset")) * 1000;
-          limited.set(service, Math.max(now() + wait * 1000, reset));
+          limited.set(service, retryAt(response.headers, now()));
           return error(
             service,
             "The provider is limiting requests. Try again later.",

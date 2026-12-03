@@ -12,10 +12,10 @@ export default defineConfig({
       include: ["src/**/*.{ts,tsx}"],
       reporter: ["text", "html", "json-summary", "lcov"],
       thresholds: {
-        statements: 45,
-        branches: 42,
-        functions: 32,
-        lines: 45,
+        statements: 74,
+        branches: 69,
+        functions: 67,
+        lines: 76,
         "src/domain/**": {
           statements: 94,
           branches: 88,
